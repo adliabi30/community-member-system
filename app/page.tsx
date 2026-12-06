@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
 import { useState, type FormEvent } from "react";
 
 const whatsappUrl = "https://chat.whatsapp.com/DXE4yO37ku5Hmrzh4KWTra";
@@ -245,7 +247,7 @@ function SectionHeading({
 }) {
   return (
     <div className={`section-heading${centered ? " centered" : ""}`}>
-      <span className="section-eyebrow">// {eyebrow}</span>
+      <span className="section-eyebrow">{"// "}{eyebrow}</span>
       <h2>{title}</h2>
       {description && <p>{description}</p>}
     </div>
@@ -253,15 +255,18 @@ function SectionHeading({
 }
 
 export default function HomePage() {
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [terminalCommand, setTerminalCommand] = useState("");
   const [terminalLines, setTerminalLines] = useState(initialTerminalLines);
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>("all");
   const [formTab, setFormTab] = useState<FormTab>("anggota");
   const [formNotice, setFormNotice] = useState("");
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginRole, setLoginRole] = useState<"admin" | "member">("admin");
   const [loginNotice, setLoginNotice] = useState("");
+  const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [detail, setDetail] = useState<{ title: string; body: string } | null>(
     null,
   );
@@ -314,18 +319,110 @@ export default function HomePage() {
     setTerminalCommand("");
   }
 
-  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormNotice(
-      "Formulir belum terhubung ke layanan pendaftaran, jadi data Anda belum dikirim.",
-    );
+    const formElement = event.currentTarget;
+    const formData = new FormData(formElement);
+    setFormSubmitting(true);
+    setFormNotice("");
+
+    try {
+      if (formTab === "anggota") {
+        const response = await fetch("/api/members", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: String(formData.get("nama") ?? ""),
+            campus: String(formData.get("kampus") ?? ""),
+            whatsapp: String(formData.get("whatsapp") ?? ""),
+            division: String(formData.get("divisi") ?? ""),
+            bio: String(formData.get("pesan") ?? ""),
+          }),
+        });
+        const data = (await response.json()) as {
+          message?: string;
+          error?: string;
+          member?: { memberCode: string };
+        };
+        if (!response.ok) {
+          setFormNotice(data.error ?? "Gagal mengirim pendaftaran.");
+          return;
+        }
+        formElement.reset();
+        setFormNotice(
+          `Pendaftaran berhasil dicatat (${data.member?.memberCode ?? "TIFID"}). Silakan lanjut bergabung ke Grup WhatsApp.`,
+        );
+      } else {
+        const response = await fetch("/api/public/content", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            submitterName: String(formData.get("nama") ?? ""),
+            title: String(formData.get("judul") ?? ""),
+            category: String(formData.get("kategori") ?? ""),
+            techStack: String(formData.get("stack") ?? ""),
+            repoUrl: String(formData.get("link") ?? ""),
+            summary: String(formData.get("ringkasan") ?? ""),
+          }),
+        });
+        const data = (await response.json()) as {
+          message?: string;
+          error?: string;
+        };
+        if (!response.ok) {
+          setFormNotice(data.error ?? "Gagal mengirim pengajuan proyek.");
+          return;
+        }
+        formElement.reset();
+        setFormNotice(
+          data.message ?? "Pengajuan proyek berhasil dikirim untuk ditinjau pengurus.",
+        );
+      }
+    } catch {
+      setFormNotice("Terjadi gangguan koneksi saat mengirim data.");
+    } finally {
+      setFormSubmitting(false);
+    }
   }
 
-  function handleLoginSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleLoginSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setLoginNotice(
-      "Autentikasi belum dikonfigurasi. Data login tidak dikirim atau disimpan.",
-    );
+    const formData = new FormData(event.currentTarget);
+    setLoginSubmitting(true);
+    setLoginNotice("");
+
+    const payload =
+      loginRole === "admin"
+        ? {
+            mode: "admin",
+            email: String(formData.get("email") ?? ""),
+            password: String(formData.get("password") ?? ""),
+          }
+        : {
+            mode: "member",
+            nama: String(formData.get("nama") ?? ""),
+            whatsapp: String(formData.get("whatsapp") ?? ""),
+          };
+
+    const result = await signIn("credentials", {
+      redirect: false,
+      ...payload,
+    });
+
+    setLoginSubmitting(false);
+
+    if (!result || result.error) {
+      setLoginNotice(
+        loginRole === "admin"
+          ? "Email atau password pengurus tidak cocok."
+          : "Data anggota tidak ditemukan atau status belum aktif.",
+      );
+      return;
+    }
+
+    setLoginOpen(false);
+    router.push("/dashboard");
+    router.refresh();
   }
 
   return (
@@ -531,7 +628,7 @@ export default function HomePage() {
         <section className="content-section about-section" id="tentang">
           <div className="container about-grid">
             <div className="about-copy">
-              <span className="section-eyebrow">// Tentang TIFID</span>
+              <span className="section-eyebrow">{"// Tentang TIFID"}</span>
               <h2>Menjembatani Teori Kampus dengan Praktik Industri</h2>
               <p>
                 <strong>TIFID (Komunitas Mahasiswa IT Seluruh Indonesia)</strong>{" "}
@@ -777,7 +874,7 @@ export default function HomePage() {
           <div className="container">
             <div className="contact-panel">
               <div className="contact-copy">
-                <span className="contact-eyebrow">// Pendaftaran & Proyek TIFID</span>
+                <span className="contact-eyebrow">{"// Pendaftaran & Proyek TIFID"}</span>
                 <h2>Bergabung atau Ajukan Proyek ke TIFID</h2>
                 <p>
                   Siapkan informasi pendaftaran anggota atau pengajuan proyek,
@@ -791,7 +888,7 @@ export default function HomePage() {
                 >
                   Buka Grup WhatsApp Sekarang →
                 </a>
-                <small>Web: TIFID • Formulir: belum terhubung ke layanan penyimpanan</small>
+                <small>Web: TIFID • Terhubung ke Database Komunitas (PostgreSQL)</small>
               </div>
 
               <div className="contact-form-panel">
@@ -924,10 +1021,12 @@ export default function HomePage() {
                       {formNotice}
                     </p>
                   )}
-                  <button className="form-submit" type="submit">
-                    {formTab === "anggota"
-                      ? "Simpan Pendaftaran & Lanjutkan →"
-                      : "Kirim Pengajuan Proyek →"}
+                  <button className="form-submit" type="submit" disabled={formSubmitting}>
+                    {formSubmitting
+                      ? "Mengirim..."
+                      : formTab === "anggota"
+                        ? "Simpan Pendaftaran & Lanjutkan →"
+                        : "Kirim Pengajuan Proyek →"}
                   </button>
                 </form>
               </div>
@@ -981,7 +1080,7 @@ export default function HomePage() {
             aria-labelledby="detail-title"
           >
             <div className="modal-topline">
-              <span>// Detail Teknis TIFID</span>
+              <span>{"// Detail Teknis TIFID"}</span>
               <button
                 type="button"
                 aria-label="Tutup detail"
@@ -1101,8 +1200,10 @@ export default function HomePage() {
                   {loginNotice}
                 </p>
               )}
-              <button className="form-submit" type="submit">
-                Masuk {loginRole === "admin" ? "sebagai Pengurus" : "ke Portal Anggota"} →
+              <button className="form-submit" type="submit" disabled={loginSubmitting}>
+                {loginSubmitting
+                  ? "Memverifikasi..."
+                  : `Masuk ${loginRole === "admin" ? "sebagai Pengurus" : "ke Portal Anggota"} →`}
               </button>
             </form>
             <p className="login-register">

@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 :root {
   --tifid-primary: #119b91;
   --tifid-dark: #073b3a;

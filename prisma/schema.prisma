@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  ADMIN
+  STAFF
+  MEMBER
+}
+
+enum MemberStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  EXCUSED
+}
+
+enum ProjectStatus {
+  PENDING
+  APPROVED
+  LIVE
+  REJECTED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(MEMBER)
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  member Member?
+}
+
+model Member {
+  id         String       @id @default(cuid())
+  memberCode String       @unique
+  userId     String?      @unique
+  fullName   String
+  email      String?      @unique
+  whatsapp   String       @unique
+  campus     String
+  major      String?
+  division   String
+  bio        String?
+  avatarUrl  String?
+  status     MemberStatus @default(PENDING)
+  qrToken    String       @unique @default(cuid())
+  joinedAt   DateTime     @default(now())
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  user               User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  attendances        Attendance[]
+  projectSubmissions ProjectSubmission[]
+
+  @@index([status])
+  @@index([division])
+}
+
+model Event {
+  id           String    @id @default(cuid())
+  title        String
+  slug         String    @unique
+  label        String    @default("Workshop")
+  scheduleText String
+  description  String
+  location     String    @default("Online (Google Meet / Discord)")
+  eventDate    DateTime
+  capacity     Int?
+  isOpen       Boolean   @default(true)
+  imageUrl     String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  attendances Attendance[]
+
+  @@index([eventDate])
+}
+
+model Attendance {
+  id          String           @id @default(cuid())
+  eventId     String
+  memberId    String
+  status      AttendanceStatus @default(PRESENT)
+  checkedInAt DateTime         @default(now())
+  notes       String?
+
+  event  Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, memberId])
+  @@index([eventId])
+  @@index([memberId])
+}
+
+model ProjectSubmission {
+  id               String        @id @default(cuid())
+  title            String
+  submitterName    String
+  submitterContact String?
+  category         String
+  techStack        String
+  repoUrl          String?
+  summary          String
+  status           ProjectStatus @default(PENDING)
+  memberId         String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  member Member? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([category])
+}
+
+model Article {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  category    String
+  readingTime String   @default("5 menit baca")
+  excerpt     String
+  content     String
+  imageUrl    String?
+  published   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([published])
+}
+
+model SiteSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
